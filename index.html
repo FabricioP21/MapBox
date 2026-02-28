@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ubicación en Tiempo Real</title>
+    <link href="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.css" rel="stylesheet" />
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+        }
+
+        #map {
+            width: 100%;
+            height: 100vh;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="map"></div>
+
+    <script src="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.js"></script>
+    <script type="module">
+        // Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyA-Nj4PCxYgPkSjsIBE27eMKP55QHhQSLI",
+  authDomain: "gpsmapbox-40ee5.firebaseapp.com",
+  projectId: "gpsmapbox-40ee5",
+  storageBucket: "gpsmapbox-40ee5.firebasestorage.app",
+  messagingSenderId: "311047302182",
+  appId: "1:311047302182:web:5d9e75e86a9b2d34ebcae7",
+  measurementId: "G-GZ6KCGC46E"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const bd = getAnalytics(app);
+
+        // Configuración de Mapbox (REEMPLAZA CON TU TOKEN PÚBLICO)
+        mapboxgl.accessToken = 'pk.eyJ1IjoiZmFicmkyMTA2IiwiYSI6ImNtbTUzNXljcjAyaGQyd24zb2dtYzY0bWYifQ.bCqiZo_17qucm8hSdVW8Pg';
+
+        // Crear el mapa de Mapbox
+        const map = new mapboxgl.Map({
+            container: 'map', // ID del div del mapa
+            style: 'mapbox://styles/mapbox/streets-v11', // Estilo del mapa
+            center: [0, 0], // Coordenadas iniciales (lat, long)
+            zoom: 12
+        });
+
+        // Crear un marcador
+        const marker = new mapboxgl.Marker()
+            .setLngLat([0, 0]) // Latitud y longitud inicial
+            .addTo(map);
+
+        // Función para obtener y actualizar la ubicación en tiempo real
+        async function actualizarUbicacion() {
+            try {
+                const ubicacionRef = doc(db, "ubica", "UserUbi"); // Referencia al documento en Firestore
+                const docSnap = await getDoc(ubicacionRef);
+
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+
+                    if (data && data.latitud !== undefined && data.longitud !== undefined) {
+                        const { latitud, longitud } = data;
+
+                        // Verificar que las coordenadas sean válidas
+                        if (latitud >= -90 && latitud <= 90 && longitud >= -180 && longitud <= 180) {
+                            // Actualizar el marcador y el centro del mapa con las nuevas coordenadas
+                            marker.setLngLat([longitud, latitud]);
+                            map.setCenter([longitud, latitud]);
+                        } else {
+                            console.log("Las coordenadas no están dentro de los límites válidos.");
+                        }
+                    } else {
+                        console.log("Las coordenadas son inválidas en Firestore.");
+                    }
+                } else {
+                    console.log("No se encontró el documento en Firestore.");
+                }
+            } catch (error) {
+                console.log("Error al obtener los datos:", error);
+            }
+        }
+
+        setInterval(actualizarUbicacion, 1000);
+    </script>
+</body>
+
+</html>
