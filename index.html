@@ -3,8 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GPS en Tiempo Real</title>
+    <title>GPS en Tiempo Real con Geocercas Guardadas</title>
+    
     <link href="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.css" type="text/css" />
+    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+    
     <style>
         body { margin: 0; padding: 0; }
         #map { width: 100%; height: 100vh; }
@@ -18,12 +22,79 @@
             align-items: center;
             justify-content: center;
         }
+
+        #alerta-geocerca {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #ff3333;
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            font-family: Arial, sans-serif;
+            font-weight: bold;
+            font-size: 16px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            display: none; 
+            z-index: 1000;
+        }
+
+        #instrucciones {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: Arial, sans-serif;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            z-index: 1000;
+            max-width: 250px;
+            font-size: 14px;
+        }
+
+        /* Diseño del botón Guardar estilo ícono */
+        #btn-guardar {
+            position: absolute;
+            top: 100px; /* Alineado justo debajo del basurero de Mapbox */
+            right: 10px;
+            z-index: 1000;
+            background-color: #ffffff;
+            border: 2px solid rgba(0,0,0,0.1);
+            border-radius: 4px;
+            cursor: pointer;
+            width: 29px; /* Mismo tamaño que los botones de Mapbox */
+            height: 29px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            box-shadow: 0 0 0 2px rgba(0,0,0,0.1);
+            transition: background-color 0.2s;
+        }
+        #btn-guardar:hover {
+            background-color: #f0f0f0;
+        }
     </style>
 </head>
 <body>
+    <div id="alerta-geocerca">⚠️ ¡ALERTA! El dispositivo salió de la zona permitida.</div>
+    
+    <div id="instrucciones">
+        <strong>Geocercas:</strong><br><br>
+        1. Dibuja un polígono.<br>
+        2. Presiona <strong>💾</strong> para registrarlo y activar la vigilancia.<br>
+        3. Para borrar, selecciona la zona azul y usa el basurero.
+    </div>
+
+    <button id="btn-guardar" title="Guardar Geocerca">💾</button>
+
     <div id="map"></div>
 
     <script src="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.js"></script>
+    <script src="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.js"></script>
+    
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
         import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
@@ -43,51 +114,123 @@
 
         mapboxgl.accessToken = 'pk.eyJ1IjoiZmFicmkyMTA2IiwiYSI6ImNtbTUzNXljcjAyaGQyd24zb2dtYzY0bWYifQ.bCqiZo_17qucm8hSdVW8Pg';
 
-        // 1. Cargamos el mapa viendo a todo el mundo (sin coordenadas específicas)
         const map = new mapboxgl.Map({
             container: 'map',
             style: 'mapbox://styles/mapbox/streets-v11',
-            center: [0, 0], 
-            zoom: 1 // Zoom súper alejado
+            center: [-68.1193, -16.4897], 
+            zoom: 2 
         });
 
-        // 2. Preparamos la flecha, pero NO LA AÑADIMOS AL MAPA TODAVÍA
+        const draw = new MapboxDraw({
+            displayControlsDefault: false,
+            controls: {
+                polygon: true, 
+                trash: true    
+            },
+            defaultMode: 'simple_select'
+        });
+        map.addControl(draw, 'top-right'); 
+
+        let geocercasActivas = [];
+        let ultimaLat = null;
+        let ultimaLng = null;
+        const alertaUI = document.getElementById('alerta-geocerca');
+
+        function verificarSiSalio() {
+            if (ultimaLat === null || ultimaLng === null) return;
+
+            // Si no hay geocercas activas, ocultamos la alerta
+            if (geocercasActivas.length === 0) {
+                alertaUI.style.display = 'none';
+                return;
+            }
+
+            const ubicacionActual = turf.point([ultimaLng, ultimaLat]);
+            let estaEnAlgunaZona = false;
+
+            for (let zona of geocercasActivas) {
+                if (turf.booleanPointInPolygon(ubicacionActual, zona)) {
+                    estaEnAlgunaZona = true;
+                    break; 
+                }
+            }
+
+            if (!estaEnAlgunaZona) {
+                alertaUI.style.display = 'block'; 
+            } else {
+                alertaUI.style.display = 'none'; 
+            }
+        }
+
+        function actualizarGeocercas() {
+            const datosDibujados = draw.getAll();
+            geocercasActivas = datosDibujados.features; 
+        }
+
+        map.on('load', () => {
+            const geocercasGuardadas = localStorage.getItem('misGeocercas');
+            if (geocercasGuardadas) {
+                draw.add(JSON.parse(geocercasGuardadas)); 
+                actualizarGeocercas(); 
+            }
+        });
+
+        // Evento 1: Botón GUARDAR (ahora es solo el ícono)
+        document.getElementById('btn-guardar').addEventListener('click', () => {
+            const datosDibujados = draw.getAll();
+            localStorage.setItem('misGeocercas', JSON.stringify(datosDibujados));
+            draw.changeMode('simple_select'); 
+            actualizarGeocercas();
+            verificarSiSalio();
+            alert("💾 Geocerca guardada con éxito.");
+        });
+
+        // Evento 2: Cuando usas el botón de BORRAR (Basurero) de Mapbox
+        map.on('draw.delete', () => {
+            actualizarGeocercas();
+            // Sobreescribimos la memoria local con las geocercas que queden (o vacío)
+            localStorage.setItem('misGeocercas', JSON.stringify(draw.getAll()));
+            // Forzamos la comprobación matemática inmediatamente
+            verificarSiSalio();
+            alert("🗑️ Geocerca eliminada con éxito.");
+        });
+
+        // Evento extra: Si modificas los puntos arrastrándolos, que se actualice al soltar
+        map.on('draw.update', () => {
+            actualizarGeocercas();
+            verificarSiSalio();
+        });
+
         const el = document.createElement('div');
         el.className = 'arrow-marker';
         el.innerHTML = '➤';
-        const marker = new mapboxgl.Marker(el); // Solo está lista en memoria
-
+        const marker = new mapboxgl.Marker(el); 
         let hasFoundLocation = false;
 
-        // 3. Esperamos EXCLUSIVAMENTE a lo que diga Firebase
         onSnapshot(doc(db, "ubica", "UserUbi"), (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data();
                 
                 const lat = parseFloat(data.latitud);
                 const lng = parseFloat(data.longitud);
-                // Aquí capturamos los grados que mandó tu Android
                 const bearing = parseFloat(data.direccion) || 0; 
 
                 if (!isNaN(lat) && !isNaN(lng)) {
-                    
+                    ultimaLat = lat;
+                    ultimaLng = lng;
+
                     marker.setLngLat([lng, lat]);
-                    
-                    // --- ¡AQUÍ ESTÁ LA MAGIA CORREGIDA! ---
-                    // Usamos la función oficial de Mapbox para rotar el marcador
                     marker.setRotation(bearing - 90); 
-                    // (Nota: Si ves que la flecha apunta de lado, 
-                    // puedes cambiar el -90 por -45, 0 o +90 hasta que quede recta)
 
                     if (!hasFoundLocation) {
                         marker.addTo(map); 
-                        map.flyTo({ center: [lng, lat], zoom: 17, speed: 1.5 }); 
+                        map.flyTo({ center: [lng, lat], zoom: 16, speed: 1.5 }); 
                         hasFoundLocation = true;
                     } else {
                         map.easeTo({ center: [lng, lat], duration: 1000 });
                     }
                     
-                    console.log("Actualizado | Lat:", lat, "Lng:", lng, "Grados:", bearing);
+                    verificarSiSalio();
                 }
             }
         });
