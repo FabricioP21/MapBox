@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GPS FaticsTech - Monitoreo</title>
+    <title>GPS-Geocercas_FRPP</title>
     
     <link href="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.css" type="text/css" />
@@ -78,8 +78,6 @@
     <button id="btn-guardar" title="Guardar Geocerca">💾</button>
     <button id="btn-notificaciones" title="Activar Notificaciones">🔔</button>
 
-    <audio id="sonido-alarma" src="https://actions.google.com/sounds/v1/alarms/digital_watch_alarm_long.ogg" preload="auto"></audio>
-
     <div id="map"></div>
 
     <script src="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.js"></script>
@@ -121,18 +119,15 @@
         let geocercasActivas = [];
         let ultimaLat = null, ultimaLng = null;
         const alertaUI = document.getElementById('alerta-geocerca');
-        const sonidoAlarma = document.getElementById('sonido-alarma');
         let estabaAdentro = true; 
 
-        // --- PEDIR PERMISOS (AUDIO Y NOTIFICACIÓN) ---
+        // --- PEDIR PERMISOS ---
         document.getElementById('btn-notificaciones').addEventListener('click', () => {
-            sonidoAlarma.play().then(() => { sonidoAlarma.pause(); sonidoAlarma.currentTime = 0; }).catch(e => console.log(e));
-
             if ("Notification" in window) {
                 Notification.requestPermission().then(permission => {
                     if (permission === "granted") {
                         new Notification("✅ ¡Sistema Activo!", {
-                            body: "FaticsTech: Si ves esto, las alertas están funcionando.",
+                            body: "Si ves esto, las alertas están funcionando.",
                             icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png" 
                         });
                         estabaAdentro = true; 
@@ -140,15 +135,14 @@
                     }
                 });
             } else {
-                alert("Para usar notificaciones en iPhone:\nToca 'Compartir' -> 'Agregar a inicio', y abre la app desde tu pantalla principal. ¡El sonido sí funcionará de todas formas!");
+                alert("Para usar notificaciones en iPhone:\nToca 'Compartir' -> 'Agregar a inicio', y abre la app desde tu pantalla principal.");
             }
         });
 
-        // --- FUNCIÓN DE ALERTA MEJORADA (AHORA SABE SI ES SALIDA O ENTRADA) ---
+        // --- FUNCIÓN DE ALERTA (SIN AUDIO, SOLO PUSH Y VIBRACIÓN) ---
         function dispararAlertaCelular(tipo) {
             if (tipo === "salida") {
-                // Alerta de peligro (Sonido, mucha vibración y texto rojo)
-                sonidoAlarma.play().catch(e => console.log("Audio bloqueado", e));
+                // Alerta de peligro
                 if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
 
                 if ("Notification" in window && Notification.permission === "granted") {
@@ -158,19 +152,19 @@
                     });
                 }
             } else if (tipo === "entrada") {
-                // Alerta de tranquilidad (Solo vibración corta feliz y texto verde)
+                // Alerta de tranquilidad
                 if (navigator.vibrate) navigator.vibrate([200, 100, 200]); 
 
                 if ("Notification" in window && Notification.permission === "granted") {
                     new Notification("✅ Regreso Seguro", {
                         body: "El dispositivo rastreado ha REGRESADO a la zona permitida.",
-                        icon: "https://cdn-icons-png.flaticon.com/512/190/190411.png" // Ícono de check
+                        icon: "https://cdn-icons-png.flaticon.com/512/190/190411.png" 
                     });
                 }
             }
         }
 
-        // --- LÓGICA DE VERIFICACIÓN ACTUALIZADA ---
+        // --- LÓGICA DE VERIFICACIÓN ---
         function verificarSiSalio() {
             if (ultimaLat === null || ultimaLng === null || geocercasActivas.length === 0) {
                 alertaUI.style.display = 'none';
@@ -183,16 +177,14 @@
             if (!estaDentro) {
                 alertaUI.style.display = 'block'; 
                 if (estabaAdentro) {
-                    // Acaba de salir
                     dispararAlertaCelular("salida");
-                    estabaAdentro = false; // Marcamos que ahora está afuera
+                    estabaAdentro = false; 
                 }
             } else {
                 alertaUI.style.display = 'none'; 
                 if (!estabaAdentro) {
-                    // Estaba afuera y acaba de regresar
                     dispararAlertaCelular("entrada");
-                    estabaAdentro = true; // Marcamos que ya está seguro adentro
+                    estabaAdentro = true; 
                 }
             }
         }
