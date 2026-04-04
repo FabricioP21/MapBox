@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GPS-Geocercas_FRPP</title>
+    <title>GPS FaticsTech - Monitoreo</title>
     
     <link href="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.css" type="text/css" />
@@ -46,7 +46,6 @@
             transition: background-color 0.3s;
         }
 
-        /* Clase para cuando el monitoreo (WakeLock) está activo */
         .monitoreo-activo {
             background-color: #e8f5e9 !important; 
             border-color: #4caf50 !important;
@@ -80,7 +79,7 @@
         1. Dibuja un polígono.<br>
         2. Presiona <strong>💾</strong> para registrarlo y activar la vigilancia.<br>
         3. Para borrar, selecciona la zona azul y usa el basurero.<br>
-        4. Toca <strong>🔔</strong> para mantener la pantalla encendida y recibir notificaciones.
+        4. Toca <strong>🔔</strong> para activar el monitoreo en segundo plano.
     </div>
 
     <button id="btn-guardar" title="Guardar Geocerca">💾</button>
@@ -130,39 +129,42 @@
         const btnNotificaciones = document.getElementById('btn-notificaciones');
         let estabaAdentro = true; 
 
-        // --- MAGIA PARA MANTENER LA PANTALLA DESPIERTA (WAKELOCK) ---
-        let wakeLock = null;
-
-        async function solicitarWakeLock() {
-            if ('wakeLock' in navigator) {
-                try {
-                    wakeLock = await navigator.wakeLock.request('screen');
-                    btnNotificaciones.classList.add('monitoreo-activo'); // El botón se pone verdecito
-                    console.log('Pantalla bloqueada para que no se apague.');
-                } catch (err) {
-                    console.error(`${err.name}, ${err.message}`);
-                }
+        // --- TRUCO: AUDIO FANTASMA PARA SEGUNDO PLANO ---
+        // Esto genera un sonido silencioso infinito para que el iPhone no apague la página
+        function mantenerDespiertoEnSegundoPlano() {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            
+            const ctx = new AudioContext();
+            const oscillator = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+            
+            gainNode.gain.value = 0; // VOLUMEN EN CERO ABSOLUTO
+            oscillator.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            oscillator.start();
+            
+            // Reanudamos el contexto de audio (necesario en iOS)
+            if (ctx.state === 'suspended') {
+                ctx.resume();
             }
+            console.log("Audio fantasma activado para segundo plano");
         }
 
-        // Si cambias de app y vuelves, pedimos el WakeLock de nuevo
-        document.addEventListener('visibilitychange', () => {
-            if (wakeLock !== null && document.visibilityState === 'visible') {
-                solicitarWakeLock();
-            }
-        });
-
-        // --- PEDIR PERMISOS DE NOTIFICACIÓN ---
+        // --- PEDIR PERMISOS Y ACTIVAR MODO NINJA ---
         btnNotificaciones.addEventListener('click', async () => {
+            // Activamos el sonido fantasma
+            mantenerDespiertoEnSegundoPlano();
+
             if ("Notification" in window) {
                 Notification.requestPermission().then(async permission => {
                     if (permission === "granted") {
-                        new Notification("✅ Monitoreo Activo", {
-                            body: "Tu pantalla no se apagará. Recibirás alertas instantáneas mientras la app esté abierta.",
+                        new Notification("✅ Monitoreo en Segundo Plano", {
+                            body: "FaticsTech: El sistema te avisará aunque apagues la pantalla.",
                             icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png" 
                         });
+                        btnNotificaciones.classList.add('monitoreo-activo');
                         estabaAdentro = true; 
-                        await solicitarWakeLock(); // Activamos que no se apague la pantalla
                         verificarSiSalio(); 
                     }
                 });
@@ -171,10 +173,9 @@
             }
         });
 
-        // --- FUNCIÓN DE ALERTA (SIN AUDIO, SOLO PUSH Y VIBRACIÓN) ---
+        // --- FUNCIÓN DE ALERTA (SOLO PUSH Y VIBRACIÓN) ---
         function dispararAlertaCelular(tipo) {
             if (tipo === "salida") {
-                // Alerta de peligro
                 if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
 
                 if ("Notification" in window && Notification.permission === "granted") {
@@ -184,7 +185,6 @@
                     });
                 }
             } else if (tipo === "entrada") {
-                // Alerta de tranquilidad
                 if (navigator.vibrate) navigator.vibrate([200, 100, 200]); 
 
                 if ("Notification" in window && Notification.permission === "granted") {
