@@ -97,7 +97,7 @@
     
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-        import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+        import { getFirestore, doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyA-Nj4PCxYgPkSjsIBE27eMKP55QHhQSLI",
@@ -118,118 +118,88 @@
             container: 'map',
             style: 'mapbox://styles/mapbox/streets-v11',
             center: [-68.1193, -16.4897], 
-            zoom: 2 
+            zoom: 14 
         });
 
         const draw = new MapboxDraw({
             displayControlsDefault: false,
-            controls: {
-                polygon: true, 
-                trash: true    
-            },
+            controls: { polygon: true, trash: true },
             defaultMode: 'simple_select'
         });
         map.addControl(draw, 'top-right'); 
 
         let geocercasActivas = [];
-        let ultimaLat = null;
-        let ultimaLng = null;
+        let ultimaLat = null, ultimaLng = null;
         const alertaUI = document.getElementById('alerta-geocerca');
 
         function verificarSiSalio() {
-            if (ultimaLat === null || ultimaLng === null) return;
-
-            // Si no hay geocercas activas, ocultamos la alerta
-            if (geocercasActivas.length === 0) {
+            if (ultimaLat === null || ultimaLng === null || geocercasActivas.length === 0) {
                 alertaUI.style.display = 'none';
                 return;
             }
-
-            const ubicacionActual = turf.point([ultimaLng, ultimaLat]);
-            let estaEnAlgunaZona = false;
-
-            for (let zona of geocercasActivas) {
-                if (turf.booleanPointInPolygon(ubicacionActual, zona)) {
-                    estaEnAlgunaZona = true;
-                    break; 
-                }
-            }
-
-            if (!estaEnAlgunaZona) {
-                alertaUI.style.display = 'block'; 
-            } else {
-                alertaUI.style.display = 'none'; 
-            }
+            const punto = turf.point([ultimaLng, ultimaLat]);
+            const estaDentro = geocercasActivas.some(zona => turf.booleanPointInPolygon(punto, zona));
+            alertaUI.style.display = estaDentro ? 'none' : 'block';
         }
 
-        function actualizarGeocercas() {
-            const datosDibujados = draw.getAll();
-            geocercasActivas = datosDibujados.features; 
-        }
-
-        map.on('load', () => {
-            const geocercasGuardadas = localStorage.getItem('misGeocercas');
-            if (geocercasGuardadas) {
-                draw.add(JSON.parse(geocercasGuardadas)); 
-                actualizarGeocercas(); 
+        // --- 1. LECTURA: Descomprimimos el texto a objeto ---
+        onSnapshot(doc(db, "geocercas", "config"), (docSnap) => {
+            if (docSnap.exists() && docSnap.data().zonasJSON) {
+                // Usamos JSON.parse para convertir el texto guardado de vuelta a un mapa
+                const geojsonData = JSON.parse(docSnap.data().zonasJSON);
+                draw.deleteAll();
+                draw.add(geojsonData);
+                geocercasActivas = geojsonData.features;
+                verificarSiSalio();
+                console.log("Geocercas sincronizadas desde la nube");
             }
         });
 
-        // Evento 1: Botón GUARDAR (ahora es solo el ícono)
-        document.getElementById('btn-guardar').addEventListener('click', () => {
-            const datosDibujados = draw.getAll();
-            localStorage.setItem('misGeocercas', JSON.stringify(datosDibujados));
-            draw.changeMode('simple_select'); 
-            actualizarGeocercas();
-            verificarSiSalio();
-            alert("💾 Geocerca guardada con éxito.");
+        // --- 2. GUARDADO: Comprimimos el objeto a texto ---
+        document.getElementById('btn-guardar').addEventListener('click', async () => {
+            const data = draw.getAll();
+            try {
+                // Usamos JSON.stringify para que Firebase no se queje de los arreglos anidados
+                await setDoc(doc(db, "geocercas", "config"), { zonasJSON: JSON.stringify(data) });
+                draw.changeMode('simple_select'); 
+                alert("💾 Sincronizado con éxito en la nube.");
+            } catch (e) {
+                console.error("Error al guardar:", e);
+                alert("Error al sincronizar.");
+            }
         });
 
-        // Evento 2: Cuando usas el botón de BORRAR (Basurero) de Mapbox
-        map.on('draw.delete', () => {
-            actualizarGeocercas();
-            // Sobreescribimos la memoria local con las geocercas que queden (o vacío)
-            localStorage.setItem('misGeocercas', JSON.stringify(draw.getAll()));
-            // Forzamos la comprobación matemática inmediatamente
-            verificarSiSalio();
-            alert("🗑️ Geocerca eliminada con éxito.");
+        // Borrado automático
+        map.on('draw.delete', async () => {
+            const data = draw.getAll();
+            await setDoc(doc(db, "geocercas", "config"), { zonasJSON: JSON.stringify(data) });
+            alert("🗑️ Zona eliminada y sincronizada.");
         });
 
-        // Evento extra: Si modificas los puntos arrastrándolos, que se actualice al soltar
-        map.on('draw.update', () => {
-            actualizarGeocercas();
-            verificarSiSalio();
-        });
-
+        // MARCADOR GPS
         const el = document.createElement('div');
-        el.className = 'arrow-marker';
-        el.innerHTML = '➤';
+        el.className = 'arrow-marker'; el.innerHTML = '➤';
         const marker = new mapboxgl.Marker(el); 
         let hasFoundLocation = false;
 
         onSnapshot(doc(db, "ubica", "UserUbi"), (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data();
-                
-                const lat = parseFloat(data.latitud);
-                const lng = parseFloat(data.longitud);
+                const lat = parseFloat(data.latitud), lng = parseFloat(data.longitud);
                 const bearing = parseFloat(data.direccion) || 0; 
 
                 if (!isNaN(lat) && !isNaN(lng)) {
-                    ultimaLat = lat;
-                    ultimaLng = lng;
-
+                    ultimaLat = lat; ultimaLng = lng;
                     marker.setLngLat([lng, lat]);
                     marker.setRotation(bearing - 90); 
 
                     if (!hasFoundLocation) {
                         marker.addTo(map); 
-                        map.flyTo({ center: [lng, lat], zoom: 16, speed: 1.5 }); 
+                        map.flyTo({ center: [lng, lat], zoom: 16 }); 
                         hasFoundLocation = true;
                     } else {
                         map.easeTo({ center: [lng, lat], duration: 1000 });
                     }
-                    
                     verificarSiSalio();
                 }
             }
