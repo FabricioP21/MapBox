@@ -56,20 +56,24 @@
         /* --- MAGIA PARA CELULARES --- */
         @media (max-width: 768px) {
             #instrucciones {
-                top: auto; /* Quitamos la orden de estar arriba */
-                bottom: 30px; /* Lo mandamos a la parte inferior */
-                left: 5%; /* Le damos un poco de margen a los lados */
+                top: auto; 
+                bottom: 30px; 
+                left: 5%; 
                 right: 5%;
-                max-width: 90%; /* Lo hacemos rectangular y ancho */
-                font-size: 13px; /* Achicamos un pelín la letra */
+                max-width: 90%; 
+                font-size: 13px; 
                 padding: 10px 15px;
             }
 
             #alerta-geocerca {
-                width: 90%; /* Hacemos que la alerta tampoco se salga de la pantalla */
+                top: 10px;
+                left: 10px; /* Margen izquierdo */
+                right: 60px; /* ¡CLAVE! Deja libre el espacio derecho para los botones */
+                transform: none; /* Quitamos el centrado forzado que tenía antes */
+                width: auto; /* Se ajusta sola al espacio disponible */
+                padding: 10px;
+                font-size: 12px; /* Letra un poco más pequeña */
                 text-align: center;
-                padding: 12px;
-                font-size: 14px;
                 box-sizing: border-box;
             }
         }
