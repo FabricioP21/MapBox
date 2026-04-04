@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GPS Monitoreo - Geocercas</title>
+    <title>GPS FaticsTech - Monitoreo</title>
     
     <link href="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.css" type="text/css" />
@@ -21,7 +21,6 @@
             display: flex; align-items: center; justify-content: center;
         }
 
-        /* Z-index subido a 1001 para que la alerta SIEMPRE esté por encima de todo */
         #alerta-geocerca {
             position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
             background-color: #ff3333; color: white; padding: 15px 25px;
@@ -38,7 +37,6 @@
             font-size: 16px; box-shadow: 0 0 0 2px rgba(0,0,0,0.1);
         }
 
-        /* NUEVO BOTÓN PARA NOTIFICACIONES */
         #btn-notificaciones {
             position: absolute; top: 140px; right: 10px; z-index: 1000;
             background-color: #ffffff; border: 2px solid rgba(0,0,0,0.1);
@@ -47,43 +45,22 @@
             font-size: 16px; box-shadow: 0 0 0 2px rgba(0,0,0,0.1);
         }
 
-        /* DISEÑO PARA COMPUTADORA */
         #instrucciones {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            background: white;
-            padding: 15px;
-            border-radius: 8px;
-            font-family: Arial, sans-serif;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
-            z-index: 1000;
-            max-width: 250px;
-            font-size: 14px;
+            position: absolute; top: 20px; left: 20px; background: white;
+            padding: 15px; border-radius: 8px; font-family: Arial, sans-serif;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2); z-index: 1000;
+            max-width: 250px; font-size: 14px;
         }
 
-        /* --- MAGIA PARA CELULARES --- */
         @media (max-width: 768px) {
             #instrucciones {
-                top: auto; 
-                bottom: 30px; 
-                left: 5%; 
-                right: 5%;
-                max-width: 90%; 
-                font-size: 13px; 
-                padding: 10px 15px;
+                top: auto; bottom: 30px; left: 5%; right: 5%;
+                max-width: 90%; font-size: 13px; padding: 10px 15px;
             }
-
             #alerta-geocerca {
-                top: 10px;
-                left: 10px; 
-                right: 60px; 
-                transform: none; 
-                width: auto; 
-                padding: 10px;
-                font-size: 12px; 
-                text-align: center;
-                box-sizing: border-box;
+                top: 10px; left: 10px; right: 60px; transform: none; 
+                width: auto; padding: 10px; font-size: 12px; 
+                text-align: center; box-sizing: border-box;
             }
         }
     </style>
@@ -100,6 +77,8 @@
 
     <button id="btn-guardar" title="Guardar Geocerca">💾</button>
     <button id="btn-notificaciones" title="Activar Notificaciones">🔔</button>
+
+    <audio id="sonido-alarma" src="https://actions.google.com/sounds/v1/alarms/digital_watch_alarm_long.ogg" preload="auto"></audio>
 
     <div id="map"></div>
 
@@ -142,66 +121,82 @@
         let geocercasActivas = [];
         let ultimaLat = null, ultimaLng = null;
         const alertaUI = document.getElementById('alerta-geocerca');
-        let estabaAdentro = true; // Variable para controlar las notificaciones
+        const sonidoAlarma = document.getElementById('sonido-alarma');
+        let estabaAdentro = true; 
 
-        // --- PEDIR PERMISO DE NOTIFICACIÓN CON PRUEBA ---
+        // --- PEDIR PERMISOS (AUDIO Y NOTIFICACIÓN) ---
         document.getElementById('btn-notificaciones').addEventListener('click', () => {
+            sonidoAlarma.play().then(() => { sonidoAlarma.pause(); sonidoAlarma.currentTime = 0; }).catch(e => console.log(e));
+
             if ("Notification" in window) {
                 Notification.requestPermission().then(permission => {
                     if (permission === "granted") {
-                        // 1. Mandamos la notificación de prueba para destrabar iOS
-                        new Notification("✅ Alertas Activadas", {
-                            body: "Recibirás un aviso si el dispositivo sale de rango.",
-                            icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png"
+                        new Notification("✅ ¡Sistema Activo!", {
+                            body: "FaticsTech: Si ves esto, las alertas están funcionando.",
+                            icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png" 
                         });
-                        
-                        // 2. Reiniciamos el estado por si el dispositivo ya estaba afuera
-                        estabaAdentro = true;
-                        verificarSiSalio();
+                        estabaAdentro = true; 
+                        verificarSiSalio(); 
                     }
                 });
             } else {
-                alert("Tu navegador no soporta notificaciones push.");
+                alert("Para usar notificaciones en iPhone:\nToca 'Compartir' -> 'Agregar a inicio', y abre la app desde tu pantalla principal. ¡El sonido sí funcionará de todas formas!");
             }
         });
 
-        // --- DISPARAR LA ALERTA (Vibración y Push) ---
-        function dispararAlertaCelular() {
-            // Vibra: 500ms vibrando, 200ms pausa, 500ms vibrando
-            if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
+        // --- FUNCIÓN DE ALERTA MEJORADA (AHORA SABE SI ES SALIDA O ENTRADA) ---
+        function dispararAlertaCelular(tipo) {
+            if (tipo === "salida") {
+                // Alerta de peligro (Sonido, mucha vibración y texto rojo)
+                sonidoAlarma.play().catch(e => console.log("Audio bloqueado", e));
+                if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]);
 
-            // Lanza la notificación
-            if ("Notification" in window && Notification.permission === "granted") {
-                new Notification("⚠️ Dispositivo fuera de rango ⚠️", {
-                    body: "El dispositivo rastreado acaba de salir de la zona permitida.",
-                    icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png" // Ícono de alerta
-                });
+                if ("Notification" in window && Notification.permission === "granted") {
+                    new Notification("⚠️ Alerta de Salida", {
+                        body: "El dispositivo rastreado acaba de SALIR de la zona permitida.",
+                        icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png" 
+                    });
+                }
+            } else if (tipo === "entrada") {
+                // Alerta de tranquilidad (Solo vibración corta feliz y texto verde)
+                if (navigator.vibrate) navigator.vibrate([200, 100, 200]); 
+
+                if ("Notification" in window && Notification.permission === "granted") {
+                    new Notification("✅ Regreso Seguro", {
+                        body: "El dispositivo rastreado ha REGRESADO a la zona permitida.",
+                        icon: "https://cdn-icons-png.flaticon.com/512/190/190411.png" // Ícono de check
+                    });
+                }
             }
         }
 
+        // --- LÓGICA DE VERIFICACIÓN ACTUALIZADA ---
         function verificarSiSalio() {
             if (ultimaLat === null || ultimaLng === null || geocercasActivas.length === 0) {
                 alertaUI.style.display = 'none';
                 return;
             }
+            
             const punto = turf.point([ultimaLng, ultimaLat]);
             const estaDentro = geocercasActivas.some(zona => turf.booleanPointInPolygon(punto, zona));
             
             if (!estaDentro) {
-                alertaUI.style.display = 'block'; // Muestra el cartel rojo
-                
-                // Si RECIÉN salió, lanzamos la notificación real
+                alertaUI.style.display = 'block'; 
                 if (estabaAdentro) {
-                    dispararAlertaCelular();
-                    estabaAdentro = false; // Marcamos que ya está afuera para no repetir
+                    // Acaba de salir
+                    dispararAlertaCelular("salida");
+                    estabaAdentro = false; // Marcamos que ahora está afuera
                 }
             } else {
-                alertaUI.style.display = 'none'; // Oculta el cartel rojo
-                estabaAdentro = true; // Marcamos que regresó a la zona segura
+                alertaUI.style.display = 'none'; 
+                if (!estabaAdentro) {
+                    // Estaba afuera y acaba de regresar
+                    dispararAlertaCelular("entrada");
+                    estabaAdentro = true; // Marcamos que ya está seguro adentro
+                }
             }
         }
 
-        // --- 1. LECTURA: Descomprimimos el texto a objeto ---
         onSnapshot(doc(db, "geocercas", "config"), (docSnap) => {
             if (docSnap.exists() && docSnap.data().zonasJSON) {
                 const geojsonData = JSON.parse(docSnap.data().zonasJSON);
@@ -209,11 +204,9 @@
                 draw.add(geojsonData);
                 geocercasActivas = geojsonData.features;
                 verificarSiSalio();
-                console.log("Geocercas sincronizadas desde la nube");
             }
         });
 
-        // --- 2. GUARDADO: Comprimimos el objeto a texto ---
         document.getElementById('btn-guardar').addEventListener('click', async () => {
             const data = draw.getAll();
             try {
@@ -226,14 +219,12 @@
             }
         });
 
-        // Borrado automático
         map.on('draw.delete', async () => {
             const data = draw.getAll();
             await setDoc(doc(db, "geocercas", "config"), { zonasJSON: JSON.stringify(data) });
             alert("🗑️ Zona eliminada y sincronizada.");
         });
 
-        // MARCADOR GPS
         const el = document.createElement('div');
         el.className = 'arrow-marker'; el.innerHTML = '➤';
         const marker = new mapboxgl.Marker(el); 
