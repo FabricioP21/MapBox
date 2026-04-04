@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GPS en Tiempo Real con Geocercas Guardadas</title>
+    <title>GPS Monitoreo - Geocercas</title>
     
     <link href="https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.css" type="text/css" />
@@ -144,12 +144,20 @@
         const alertaUI = document.getElementById('alerta-geocerca');
         let estabaAdentro = true; // Variable para controlar las notificaciones
 
-        // --- PEDIR PERMISO DE NOTIFICACIÓN ---
+        // --- PEDIR PERMISO DE NOTIFICACIÓN CON PRUEBA ---
         document.getElementById('btn-notificaciones').addEventListener('click', () => {
             if ("Notification" in window) {
                 Notification.requestPermission().then(permission => {
                     if (permission === "granted") {
-                        alert("🔔 Notificaciones Push activadas. Recibirás alertas si sales de la web.");
+                        // 1. Mandamos la notificación de prueba para destrabar iOS
+                        new Notification("✅ Alertas Activadas", {
+                            body: "Recibirás un aviso si el dispositivo sale de rango.",
+                            icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png"
+                        });
+                        
+                        // 2. Reiniciamos el estado por si el dispositivo ya estaba afuera
+                        estabaAdentro = true;
+                        verificarSiSalio();
                     }
                 });
             } else {
@@ -164,7 +172,7 @@
 
             // Lanza la notificación
             if ("Notification" in window && Notification.permission === "granted") {
-                new Notification("⚠️ Dispositivo fuera de Rango ⚠️", {
+                new Notification("⚠️ Dispositivo fuera de rango ⚠️", {
                     body: "El dispositivo rastreado acaba de salir de la zona permitida.",
                     icon: "https://cdn-icons-png.flaticon.com/512/564/564619.png" // Ícono de alerta
                 });
